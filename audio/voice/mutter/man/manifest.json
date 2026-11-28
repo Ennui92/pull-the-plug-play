@@ -1,0 +1,32 @@
+{
+ "files": {
+  "8d413d7c": "mu_p_paper.ogg",
+  "e2a9e0f2": "mu_p_cutters.ogg",
+  "1dc81c41": "mu_e_noswim.ogg",
+  "24e9b5c0": "mu_p_pipe.ogg",
+  "3d04bcb4": "mu_m1_boards.ogg",
+  "c41dbfa2": "mu_m1_slept.ogg",
+  "385500b7": "mu_m2_boat.ogg",
+  "f1df856d": "mu_m2_cleaning.ogg",
+  "93838edd": "mu_m3_mug.ogg",
+  "6bfff385": "mu_m3_seat.ogg",
+  "bfa7aefc": "mu_m3_bank.ogg",
+  "2c14522c": "mu_m5_sorry.ogg",
+  "6648df7a": "mu_m4_cone.ogg",
+  "a55748e8": "mu_m4_street.ogg",
+  "0157fe95": "mu_m4_notsaid.ogg",
+  "90965704": "mu_m4_fake.ogg",
+  "6890dd75": "mu_m5_klaxon.ogg",
+  "56335b03": "mu_m5_stick.ogg",
+  "218e9c8e": "mu_m6_core.ogg",
+  "26dbb078": "mu_e_pump.ogg",
+  "a1ba13b6": "mu_m6_right.ogg",
+  "dbb32b7a": "mu_m1_visitors.ogg",
+  "1e20b629": "mu_m2_fridge.ogg",
+  "6ea23e1c": "mu_m2_stairs.ogg",
+  "6c15bd13": "mu_m3_haul.ogg",
+  "e8526780": "mu_m6_flat.ogg",
+  "459f3000": "mu_e_nest.ogg"
+ },
+ "voice": "mutter-man-G.wav ex 0.3 cfg 0.3 asetrate=24000*0.95,aresample=24000"
+}

@@ -6,121 +6,326 @@
   <link rel="icon" href="data:," />
   <title>PULL THE PLUG</title>
   <style>
+    /* The HUD's style, from the redesign experiment (owner, 2026-11-19): paper text on ink plates, the voice and the
+       machine in cyan, your prompts and key caps in amber, harm in red. Every colour and font is one of these variables. */
     :root {
-      --teal: #41f2d6;
-      --red: #ff3b3b;
-      --amber: #ffb454;
-      --voice: #cfe8ff;
-      --bg: #04080c;
+      --ink: #14171a; --graphite: #2e3236; --slate: #4d5257; --ash: #7f8588; --bone: #cfcabf; --paper: #ece7db;
+      --machine: #4fdcec; --human: #ffb24c; --danger: #ff3344; --glow: #e6eff0; --accent: var(--machine); --fog: #93a9ad;
+      --plate: rgba(20,23,26,.78); --plate-soft: rgba(20,23,26,.55); --rule: rgba(236,231,219,.22);
+      --font: Bahnschrift, 'DIN Alternate', 'Segoe UI', system-ui, sans-serif; --typed: Consolas, 'Courier New', monospace;
     }
+    body.morning { --accent: #ffd27a; }
     * { margin: 0; padding: 0; box-sizing: border-box; }
-    html, body { height: 100%; background: var(--bg); overflow: hidden; font-family: Consolas, 'Courier New', monospace; color: var(--teal); }
+    html, body { height: 100%; background: var(--ink); overflow: hidden; font-family: var(--font); color: var(--paper); }
     #app { position: fixed; inset: 0; }
     canvas { display: block; width: 100%; height: 100%; }
 
     #scanlines { position: fixed; inset: 0; pointer-events: none; z-index: 5;
       background: repeating-linear-gradient(0deg, rgba(0,0,0,.14) 0 1px, transparent 1px 3px); }
-    #vignette { position: fixed; inset: 0; pointer-events: none; z-index: 4;
-      box-shadow: inset 0 0 180px rgba(0,0,0,.85); }
     #damage { position: fixed; inset: 0; pointer-events: none; z-index: 6;
-      background: radial-gradient(ellipse at center, transparent 60%, rgba(255,40,40,.3) 100%);
+      background: radial-gradient(ellipse at center, transparent 58%, color-mix(in srgb, var(--danger) 34%, transparent) 100%);
       opacity: 0; transition: opacity .35s; }
-    #flash { position: fixed; inset: 0; pointer-events: none; z-index: 15; background: #fff; opacity: 0; }
-    #wash { position: fixed; inset: 0; pointer-events: none; z-index: 7; background: #9fdfe8; opacity: 0; transition: opacity 2.5s; }
+    #flash { position: fixed; inset: 0; pointer-events: none; z-index: 15; background: var(--paper); opacity: 0; }
+    #wash { position: fixed; inset: 0; pointer-events: none; z-index: 7; background: var(--glow); opacity: 0; transition: opacity 2.5s; }
     #credits { position: fixed; inset: 0; pointer-events: none; z-index: 12; display: none; overflow: hidden; }
     #credits .roll { position: absolute; left: 0; right: 0; bottom: -100%; text-align: center;
-      font-size: 15px; letter-spacing: 3px; line-height: 2.6; color: #fff6e8;
-      text-shadow: 0 1px 8px rgba(80,40,10,.5); animation: creditroll 36s linear forwards; }
+      font-size: 15px; letter-spacing: 3px; line-height: 2.6; color: var(--paper);
+      text-shadow: 0 1px 8px rgba(17,22,27,.55); animation: creditroll 36s linear forwards; }
     #credits h2 { font-size: 30px; letter-spacing: 10px; font-weight: 400; margin-bottom: 10px; }
-    #credits .small { font-size: 11px; opacity: .75; }
+    #credits .small { font-size: 11px; opacity: .8; }
     @keyframes creditroll { from { transform: translateY(0); } to { transform: translateY(-160vh); } }
 
     .hud { position: fixed; z-index: 10; pointer-events: none; }
-    #crosshair { left: 50%; top: 50%; transform: translate(-50%,-50%); font-size: 18px;
-      color: rgba(65,242,214,.9); text-shadow: 0 0 6px var(--teal); display: none; }
+    #crosshair { left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; font-size: 0;
+      background: var(--paper); opacity: .8; box-shadow: 0 0 0 1px var(--plate-soft); display: none; }
 
-    #healthwrap { left: 24px; bottom: 24px; width: 260px; display: none; }
-    .barlabel { font-size: 11px; letter-spacing: 2px; opacity: .8; margin-bottom: 4px; }
-    .bar { height: 10px; border: 1px solid rgba(65,242,214,.5); background: rgba(0,0,0,.5); }
-    .bar > div { height: 100%; background: var(--teal); box-shadow: 0 0 8px var(--teal); transition: width .15s; width: 100%; }
+    /* your own state is paper; it turns to danger only when you are nearly gone */
+    #healthwrap { left: 24px; bottom: 24px; width: 240px; display: none; }
+    .barlabel { font-size: 11px; letter-spacing: 3px; opacity: .75; margin-bottom: 5px; }
+    .bar { height: 6px; background: var(--plate); outline: 1px solid var(--rule); }
+    .bar > div { height: 100%; background: var(--paper); transition: width .15s, background .3s; width: 100%; }
+    #healthwrap.low .bar > div { background: var(--danger); }
+    #healthwrap.low .barlabel { color: var(--danger); opacity: 1; }
 
     #bosswrap { top: 58px; left: 50%; transform: translateX(-50%); width: min(560px, 70vw); display: none; }
-    #bosswrap .bar { border-color: rgba(255,59,59,.6); }
-    #bosswrap .bar > div { background: var(--red); box-shadow: 0 0 10px var(--red); }
-    #bosswrap .barlabel { color: var(--red); text-align: center; }
+    #bosswrap .bar > div { background: var(--danger); }
+    #bosswrap .barlabel { color: var(--danger); text-align: center; opacity: 1; }
 
-    #objective { top: 24px; left: 24px; font-size: 12px; letter-spacing: 2px; opacity: .85; display: none; }
-    #objective::before { content: '\25B8  '; }
-    #falls { top: 46px; left: 24px; font-size: 11px; letter-spacing: 2px; opacity: .5; display: none; }
-    #mutehint { top: 24px; right: 24px; font-size: 11px; opacity: .5; text-align: right; display: none; }
+    #objective { top: 24px; left: 24px; font-size: 13px; letter-spacing: 3px; padding: 6px 12px 6px 10px; background: var(--plate-soft);
+      border-left: 2px solid var(--human); display: none; }
+    #objective:empty { visibility: hidden; }
+    #falls { top: 60px; left: 24px; font-size: 11px; letter-spacing: 3px; opacity: .55; display: none; }
+    /* the rig (Mission 6, the Epilogue's opening): its lens rims over the picture, a small readout, and a cross-fade */
+    #xfade { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 4; pointer-events: none; display: none; }
+    #lens { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 8; pointer-events: none; display: none; }
+    #rigline { top: 50px; right: 24px; font-size: 10px; letter-spacing: 2px; color: #8fe8f4; opacity: .55; text-align: right; display: none; font-family: Consolas, monospace; }
+    /* loading (owner, 2026-11-23: "show loading when things are loading"): a word and a slow line moving back and forth,
+       never a flash. #pageload covers the first page load; #loadline sits under the menu or the arrival card's words while
+       the level's art and shaders are still coming. */
+    #pageload { position: fixed; inset: 0; z-index: 50; background: var(--ink); display: flex; flex-direction: column;
+      align-items: center; justify-content: center; gap: 26px; }
+    #pageload h1 { font-size: 22px; letter-spacing: 10px; font-weight: 600; color: var(--paper); opacity: .8; margin: 0; }
+    #loadline { position: fixed; left: 50%; bottom: 15vh; transform: translateX(-50%); z-index: 23; display: none;
+      flex-direction: column; align-items: center; gap: 10px; pointer-events: none; }
+    .loadword { font-size: 11px; letter-spacing: 7px; color: var(--paper); opacity: .55; }
+    .loadtrack { width: 180px; height: 1px; background: rgba(236,231,219,.16); overflow: hidden; }
+    /* the bar fills with what has come in (src/loadProgress.ts), eased and never going back (owner, 2026-11-24) */
+    .loadtrack { width: 220px; height: 2px; }
+    #loadline.inmenu { position: static; transform: none; margin: -4px 0 2px; }
+    .loadtrack > div { width: 0; height: 100%; background: var(--paper); opacity: .75; }
+    .loadpct { display: inline-block; min-width: 3.2em; text-align: left; font-variant-numeric: tabular-nums; letter-spacing: 3px; }
+    #mutehint { top: 26px; right: 24px; font-size: 11px; letter-spacing: 2px; opacity: .5; text-align: right; display: none; }
 
     #slots { right: 24px; bottom: 24px; gap: 6px; display: none; }
-    .slot { position: relative; min-width: 84px; padding: 16px 10px 8px; font-size: 11px; letter-spacing: 2px; text-align: center;
-      border: 1px solid rgba(65,242,214,.3); background: rgba(0,0,0,.5); opacity: .55; }
-    .slot::before { content: attr(data-key); position: absolute; top: 3px; left: 6px; font-size: 10px; letter-spacing: 0; }
-    .slot.active { opacity: 1; border-color: var(--teal); box-shadow: 0 0 8px rgba(65,242,214,.45); }
+    .slot { position: relative; min-width: 88px; padding: 17px 10px 8px; font-size: 11px; letter-spacing: 3px; text-align: center;
+      background: var(--plate-soft); outline: 1px solid var(--rule); opacity: .55; }
+    .slot::before { content: attr(data-key); position: absolute; top: 3px; left: 7px; font-size: 10px; letter-spacing: 0; color: var(--human); }
+    /* the USB stick he wears: not a thing to hold, so no key; it sits over the item slots, or alone on the walks */
+    #slot-stick { position: fixed; right: 24px; bottom: 74px; display: none; min-width: 88px; padding: 8px 10px; opacity: .75; }
+    #slot-stick.alone { bottom: 24px; }
+    #slot-stick::before { content: none !important; }
+    #slot-stick i { display: inline-block; width: 6px; height: 6px; margin-right: 7px; border-radius: 50%; background: #3dff7a; opacity: .7; vertical-align: 1px; }
+    .slot.active { opacity: 1; background: var(--plate); outline-color: var(--paper); box-shadow: inset 0 -2px 0 var(--human); }
 
-    /* the voice — calm, soft, no aggression in the styling */
-    #subtitle { left: 50%; bottom: 110px; transform: translateX(-50%); width: min(720px, 86vw);
-      text-align: center; font-size: 17px; line-height: 1.6; color: var(--voice);
-      text-shadow: 0 0 10px rgba(140,190,255,.35); background: rgba(4,8,14,.6);
-      border: 1px solid rgba(150,200,255,.16); padding: 12px 18px; display: none; }
+    /* the voice: the only HUD text in the machine's light */
+    #subtitle { left: 50%; bottom: 104px; transform: translateX(-50%); width: min(720px, 86vw);
+      text-align: center; font-size: 18px; line-height: 1.55; letter-spacing: .4px; color: var(--glow);
+      background: var(--plate); border-left: 2px solid var(--accent); border-right: 2px solid var(--accent);
+      padding: 12px 20px; display: none; }
+    /* the player's own mutter: a thought said half aloud. Lower case, italic, warm and a little smaller, no box and no
+       typewriter; it appears whole just above where the AI speaks, then fades */
+    #mutter { left: 50%; bottom: 120px; transform: translateX(-50%); width: min(620px, 80vw); text-align: center;
+      font-size: 16px; font-style: italic; line-height: 1.5; letter-spacing: .3px; color: #f2dfc0;
+      text-shadow: 0 1px 2px rgba(0,0,0,.95), 0 0 10px rgba(0,0,0,.8); opacity: 0; transition: opacity .7s; }
+    #mutter.on { opacity: .92; transition: opacity .25s; }
+    #mutter.recording { color: #d9cdb8; letter-spacing: .6px; }
+    /* Mission 2's cleaning system on the same channel: named, upright, a cool machine green, not his warm italic */
+    #mutter.bot { font-style: normal; color: #a8e0cc; font-family: ui-monospace, Consolas, monospace; font-size: 15px; letter-spacing: .4px; }
 
-    /* the prompt: just under the crosshair, where the eye already is, on a dark plate (owner, 2026-11-07: too small and
-       too blue at the bottom of the screen). Keys are drawn as key caps. */
+    /* the prompt: just under the crosshair, where the eye already is. Keys are drawn as key caps:
+       a paper cap with an amber foot, the same in every prompt, card and menu. */
     #hint { left: 50%; top: calc(50% + 64px); transform: translateX(-50%); max-width: min(760px, 90vw); text-align: center;
-      font-size: 17px; line-height: 1.5; letter-spacing: 2px; color: #f4fbfa; background: rgba(4,8,14,.74);
-      border: 1px solid rgba(255,255,255,.16); border-radius: 6px; padding: 9px 18px; text-shadow: 0 1px 2px #000;
-      opacity: 0; transition: opacity .3s; }
+      font-size: 16px; line-height: 1.6; letter-spacing: 2px; color: var(--paper); background: var(--plate);
+      padding: 9px 18px; opacity: 0; transition: opacity .3s; }
     #hint:empty { display: none; }
-    kbd { display: inline-block; min-width: 1.7em; padding: 0 .45em; margin: 0 .15em; text-align: center; font: inherit;
-      font-weight: 700; letter-spacing: 0; color: #ffffff; background: rgba(255,255,255,.12); border: 2px solid #f4fbfa;
-      border-bottom-width: 4px; border-radius: 6px; line-height: 1.45; box-shadow: 0 0 10px rgba(65,242,214,.35); }
+    kbd { display: inline-block; min-width: 1.7em; padding: 0 .45em; margin: 0 .2em; text-align: center; font: inherit;
+      font-weight: 700; letter-spacing: 0; color: var(--ink); background: var(--paper); border-radius: 4px;
+      line-height: 1.4; box-shadow: 0 3px 0 var(--human); }
 
     /* a first-time key: the world holds still and the key is shown big, until the player presses it */
     #teach { position: fixed; inset: 0; z-index: 15; display: none; align-items: center; justify-content: center;
-      pointer-events: none; background: radial-gradient(ellipse at center, rgba(3,6,9,.25), rgba(3,6,9,.6)); }
+      pointer-events: none; background: var(--plate-soft); }
     #teach.on { display: flex; animation: teachin .45s ease-out; }
     @keyframes teachin { from { opacity: 0; } to { opacity: 1; } }
-    #teach .card { text-align: center; background: rgba(4,8,14,.82); border: 1px solid rgba(65,242,214,.45);
-      border-radius: 10px; padding: 26px 40px 22px; max-width: min(620px, 88vw); box-shadow: 0 0 40px rgba(65,242,214,.18); }
-    #teach .title { font-size: 13px; letter-spacing: 6px; color: var(--teal); opacity: .9; margin-bottom: 18px; }
-    #teach .keys { font-size: 34px; margin-bottom: 18px; }
-    #teach .keys kbd { min-width: 1.6em; padding: .05em .45em; border-width: 3px; border-bottom-width: 7px; border-radius: 9px; }
+    #teach .card { text-align: center; background: var(--plate); border-top: 2px solid var(--human);
+      padding: 26px 40px 22px; max-width: min(620px, 88vw); }
+    #teach .title { font-size: 13px; letter-spacing: 6px; color: var(--human); margin-bottom: 18px; }
+    #teach .keys { font-size: 34px; margin-bottom: 20px; }
+    #teach .keys kbd { min-width: 1.6em; padding: .05em .45em; border-radius: 7px; box-shadow: 0 6px 0 var(--human); }
     #teach .keys .sep { font-size: 18px; opacity: .6; margin: 0 .5em; vertical-align: middle; }
-    #teach .line { font-size: 17px; line-height: 1.6; letter-spacing: 1px; color: #f4fbfa; }
+    #teach .line { font-size: 17px; line-height: 1.6; letter-spacing: 1px; color: var(--paper); }
     #teach .go { margin-top: 18px; font-size: 12px; letter-spacing: 3px; opacity: .6; }
 
+    /* things people typed: forms, notes, tapes */
+    #paper { display: none; left: 50%; top: 30%; transform: translateX(-50%); width: min(420px, 80vw); padding: 18px 20px;
+      background: var(--paper); color: var(--ink); font: 13px/1.6 var(--typed); border-top: 3px solid var(--human);
+      box-shadow: 0 10px 30px rgba(17,22,27,.45); }
+    #paper b { display: block; margin-bottom: 8px; letter-spacing: 1px; }
+    #paper p { margin: 0; white-space: pre-wrap; }
+    /* a computer's screen, read up close in first person: the monitor fills the view, words type out, fixed faint lines,
+       a still cursor. Nothing blinks or flashes. */
+    #screen { display: none; inset: 0; z-index: 14; background: radial-gradient(ellipse at center, rgba(8,11,13,.62) 30%, rgba(6,8,10,.94) 100%); }
+    #screen .bezel { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(900px, 90vw); height: min(620px, 80vh);
+      padding: 26px; box-sizing: border-box; border-radius: 22px; background: linear-gradient(#262b30, #15181b);
+      box-shadow: 0 24px 70px rgba(0,0,0,.65), inset 0 0 0 2px #31373c, inset 0 -6px 14px rgba(0,0,0,.5); }
+    #screen .glass { position: relative; height: 100%; box-sizing: border-box; overflow: hidden; border-radius: 14px 14px 18px 18px / 22px 22px 26px 26px;
+      padding: 30px 36px 54px; background: radial-gradient(ellipse at 50% 45%, #0f2226 0%, #081416 62%, #040809 100%);
+      box-shadow: inset 0 0 70px rgba(0,0,0,.85); color: #9af2e6; font: 16px/1.62 var(--typed); text-shadow: 0 0 6px rgba(79,220,236,.32); }
+    #screen .glass::after { content: ''; position: absolute; inset: 0; pointer-events: none;
+      background: repeating-linear-gradient(0deg, rgba(0,0,0,.2) 0 1px, transparent 1px 3px); }
+    #screen .head { color: var(--machine); letter-spacing: 2px; padding-bottom: 8px; margin-bottom: 14px; border-bottom: 1px solid rgba(79,220,236,.3); }
+    #screen pre { display: inline; margin: 0; white-space: pre-wrap; font: inherit; }
+    #screen .cur { display: inline-block; width: .55em; height: 1.05em; margin-left: 2px; vertical-align: -.16em; background: #9af2e6; opacity: .6; }
+    #screen .foot { position: absolute; left: 36px; right: 36px; bottom: 18px; font-size: 12px; letter-spacing: 2px; color: #62b8b0; opacity: .85; }
+    /* Mission 6's fake crash: a plain system card. It eases in and out, and nothing flashes. */
+    #crash { left: 50%; top: 34%; transform: translateX(-50%); width: min(460px, 84vw); padding: 18px 22px; z-index: 16;
+      background: var(--paper); color: var(--ink); font: 14px/1.6 var(--font); letter-spacing: .4px; border-top: 3px solid var(--ash);
+      box-shadow: 0 12px 34px rgba(17,22,27,.5); opacity: 0; visibility: hidden; transition: opacity .8s, visibility .8s; }
+    #crash.on { opacity: 1; visibility: visible; }
+    #crash b { display: block; margin-bottom: 10px; letter-spacing: 2px; }
+    #crash p { margin: 0; white-space: pre-wrap; }
+    .panel { display: none; pointer-events: auto; padding: 16px 18px; background: var(--plate); color: var(--paper);
+      font-size: 13px; line-height: 1.6; letter-spacing: .5px; border-top: 2px solid var(--human); }
+    .panel > b { display: block; letter-spacing: 4px; margin-bottom: 6px; }
+    .panel .dim { opacity: .7; }
+    #inventory { left: 32px; top: 80px; width: min(360px, 40vw); max-height: 70vh; overflow: auto; }
+    #report { left: 50%; top: 12%; transform: translateX(-50%); width: min(520px, 90vw); }
+    #reportNote { width: 100%; background: var(--ink); color: var(--paper); border: 1px solid var(--rule); font: 13px var(--typed); padding: 6px; }
+    #invList { display: flex; flex-direction: column; gap: 6px; }
+    #reportButtons { display: flex; gap: 8px; flex-wrap: wrap; }
+    #invList button, #reportButtons button { all: unset; cursor: pointer; padding: 6px 10px; outline: 1px solid var(--rule); color: var(--paper); }
+    #invList button:hover, #reportButtons button:hover { background: var(--paper); color: var(--ink); }
+    #reportDone { color: var(--human); margin-top: 6px; }
+
     .overlay { position: fixed; inset: 0; z-index: 20; display: none; align-items: center; justify-content: center;
-      flex-direction: column; gap: 18px; background: rgba(3,6,9,.78); backdrop-filter: blur(3px); text-align: center; }
-    .overlay h1 { font-size: clamp(34px, 7vw, 60px); letter-spacing: 12px; text-shadow: 0 0 24px var(--teal); font-weight: 400; }
-    .overlay .mission { font-size: 14px; letter-spacing: 6px; opacity: .7; margin-top: -8px; }
-    .overlay .sub { font-size: 14px; opacity: .8; letter-spacing: 1px; max-width: 680px; line-height: 1.8; padding: 0 16px; }
-    .overlay .voice-line { color: var(--voice); opacity: .65; font-style: italic; }
-    .overlay button { pointer-events: auto; cursor: pointer; background: transparent; color: var(--teal);
-      border: 1px solid var(--teal); padding: 12px 42px; font: inherit; font-size: 16px; letter-spacing: 4px;
-      text-shadow: 0 0 8px var(--teal); }
-    .overlay button:hover { background: rgba(65,242,214,.12); box-shadow: 0 0 18px rgba(65,242,214,.35); }
+      flex-direction: column; gap: 18px; text-align: center;
+      background: color-mix(in srgb, var(--ink) 80%, transparent); backdrop-filter: blur(4px); }
+    /* Mission 6's end: a soft white veil, then the end card on the same white, easing in (never a flash) */
+    #veil { position: fixed; inset: 0; z-index: 19; display: none; opacity: 0; pointer-events: none; background: #d6d3cc; }
+    #victory.white { background: #d6d3cc; backdrop-filter: none; animation: whiteCard 2.5s ease-out; }
+    #victory.white h1, #victory.white .sub { color: #2e3034; }
+    #victory.white .voice-line { color: #4a4c50; }
+    #victory.white button { color: #2e3034; border-color: #2e3034; }
+    #victory.white button:hover { background: #2e3034; color: #d6d3cc; }
+    @keyframes whiteCard { from { color: transparent; } }
+    #victory.white > * { animation: whiteText 2.5s ease-out; }
+    @keyframes whiteText { from { opacity: 0; } to { opacity: 1; } }
+    .overlay h1 { font-size: clamp(34px, 7vw, 60px); letter-spacing: 14px; font-weight: 300; color: var(--paper); }
+    .overlay .mission { font-size: 13px; letter-spacing: 6px; margin-top: -6px; color: var(--accent); }
+    .overlay .sub { font-size: 15px; opacity: .85; letter-spacing: .6px; max-width: 680px; line-height: 1.7; padding: 0 16px; }
+    .overlay .voice-line { color: var(--glow); opacity: .75; font-style: italic; }
+    .overlay button { pointer-events: auto; cursor: pointer; background: transparent; color: var(--paper);
+      border: 1px solid var(--paper); padding: 12px 42px; font: inherit; font-size: 16px; letter-spacing: 5px;
+      box-shadow: 0 3px 0 var(--human); }
+    .overlay button:hover { background: var(--paper); color: var(--ink); }
     #charselect { display: flex; gap: 12px; }
-    .overlay button.charcard { display: flex; flex-direction: column; align-items: center; padding: 4px 10px 6px; font-size: 12px; opacity: .55; border-color: rgba(65,242,214,.35); text-shadow: none; }
-    .overlay button.charcard:hover { opacity: .85; }
-    .overlay button.charcard.picked { opacity: 1; border-color: var(--teal); background: rgba(65,242,214,.12); box-shadow: 0 0 14px rgba(65,242,214,.35); }
+    /* arriving from the level before (or a level picked from the menu): no choosing, just the way in */
+    body.continuing #charselect, body.continuing #menusettings, body.continuing #missionlink, body.continuing #menu .controls { display: none; }
+    #enterkey { display: none; opacity: .6; font-size: 12px; letter-spacing: .12em; margin-top: -6px; }
+    body.continuing #enterkey { display: block; }
+    .overlay button.charcard { display: flex; flex-direction: column; align-items: center; padding: 4px 10px 6px; font-size: 12px;
+      letter-spacing: 3px; opacity: .55; border-color: var(--rule); box-shadow: none; }
+    .overlay button.charcard:hover { opacity: .85; background: transparent; color: var(--paper); }
+    .overlay button.charcard.picked { opacity: 1; border-color: var(--paper); background: var(--plate-soft); box-shadow: 0 3px 0 var(--human); }
     .charcard img { width: 96px; height: 132px; display: block; }
     .controls { font-size: 12px; opacity: .65; line-height: 2; letter-spacing: 1px; }
-    #dead h1 { color: var(--red); text-shadow: 0 0 24px var(--red); }
-    #dead .sub { color: var(--voice); }
-    #dead button { color: var(--red); border-color: var(--red); text-shadow: 0 0 8px var(--red); }
-    #paused { background: rgba(3,6,9,.6); cursor: pointer; }
+    #missionlink { pointer-events: auto; cursor: pointer; font-size: 12px; letter-spacing: 2px; opacity: .55; text-decoration: underline; }
+    /* the arrival card between missions (src/hud.ts setArrival): black; the next place, faint, nearing slowly, a little
+       soft and grainy; the place and time; then the words a line at a time. Nothing flashes: every change is a slow fade. */
+    #arrival { position: fixed; inset: 0; z-index: 21; display: none; align-items: center; justify-content: center;
+      background: #000; overflow: hidden; cursor: default; }
+    #arrival .pic { position: absolute; inset: -5%; opacity: 0; transform: scale(1.03); filter: blur(0.8px) saturate(.9);
+      transition: opacity 5s ease 0.4s, transform 50s linear; }
+    #arrival.on .pic { opacity: var(--pic, .2); transform: scale(1.14); }
+    /* a dark band behind the words, so they read over the clearer picture (owner, 2026-11-23: the pictures were too faint) */
+    #arrival .shade { position: absolute; inset: 0; background: radial-gradient(ellipse 46% 40% at 50% 50%, rgba(0,0,0,.62) 0%, rgba(0,0,0,.38) 60%, rgba(0,0,0,0) 100%), radial-gradient(ellipse at 50% 50%, rgba(0,0,0,0) 40%, rgba(0,0,0,.6) 100%); }
+    #arrival .grain { position: absolute; inset: 0; opacity: .07; pointer-events: none;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
+    #arrival .words { position: relative; width: min(640px, 86vw); text-align: center; }
+    #arrival .place { font-size: 13px; letter-spacing: 7px; color: var(--paper); opacity: 0; margin-bottom: 34px; transition: opacity 2.4s ease; }
+    #arrival.on .place { opacity: .62; }
+    #arrival .line { font-size: 19px; line-height: 1.75; letter-spacing: .5px; color: var(--paper); opacity: 0; transform: translateY(6px);
+      margin-bottom: 10px; transition: opacity 2.6s ease, transform 2.6s ease; text-shadow: 0 1px 12px rgba(0,0,0,.8); }
+    #arrival.on .line { opacity: .9; transform: none; }
+    #arrival .go { position: absolute; bottom: 8vh; left: 50%; transform: translateX(-50%); pointer-events: auto; cursor: pointer;
+      background: none; border: 0; color: var(--paper); font: inherit; font-size: 11px; letter-spacing: 5px; opacity: 0; transition: opacity 2.5s ease; }
+    #arrival.on .go { opacity: .38; }
+    #arrival .go:hover { opacity: .7; }
+    #dead h1 { color: var(--danger); }
+    #dead .sub { color: var(--glow); }
+    #dead button { box-shadow: 0 3px 0 var(--danger); }
+    #paused { background: color-mix(in srgb, var(--ink) 60%, transparent); cursor: pointer; }
+    #paused h1 { font-size: 32px; letter-spacing: 8px; }
+    .overlay button.minor { padding: 8px 30px; font-size: 13px; letter-spacing: 4px; opacity: .8; }
+    .overlay button.minor:hover { opacity: 1; }
+
+    /* the settings screen (src/settingsPanel.ts): one ink plate, tabs across the top, rows of a label and its control.
+       The row in hand has the amber frame, from the keyboard, the controller or the mouse. */
+    #settings { position: fixed; inset: 0; z-index: 30; display: none; align-items: center; justify-content: center;
+      background: color-mix(in srgb, var(--ink) 86%, transparent); backdrop-filter: blur(6px); }
+    #settings.on { display: flex; }
+    #settings .sp { width: min(940px, 94vw); height: min(660px, 92vh); display: flex; flex-direction: column;
+      background: var(--plate); border-top: 2px solid var(--human); outline: 1px solid var(--rule); }
+    .sphead { display: flex; align-items: center; gap: 28px; padding: 18px 28px 0; }
+    .sphead h2 { font-size: 19px; letter-spacing: 8px; font-weight: 400; white-space: nowrap; }
+    .sptabs { display: flex; align-items: center; gap: 2px; flex: 1; justify-content: flex-end; }
+    .sptabs kbd { font-size: 11px; margin: 0 8px; }
+    .sptabs button { all: unset; cursor: pointer; padding: 12px 16px 13px; font-size: 13px; letter-spacing: 4px; opacity: .5;
+      border-bottom: 2px solid transparent; }
+    .sptabs button:hover { opacity: .85; }
+    .sptabs button.on { opacity: 1; border-bottom-color: var(--human); }
+    .sprule { height: 1px; background: var(--rule); margin: 0 28px; }
+    .sppage { flex: 1; overflow-y: auto; padding: 14px 22px 10px; display: none; }
+    .sppage.on { display: block; }
+    .srow { display: grid; grid-template-columns: 1fr 340px; align-items: center; gap: 18px; min-height: 50px; padding: 7px 14px;
+      margin-bottom: 2px; outline: 2px solid transparent; outline-offset: -2px; }
+    .srow:nth-of-type(odd) { background: rgba(236,231,219,.025); }
+    .srow.sfocus { background: rgba(236,231,219,.07); outline-color: var(--human); }
+    .slabel { font-size: 14px; letter-spacing: 3px; }
+    .snote { display: block; font-size: 10.5px; letter-spacing: 1.5px; opacity: .55; margin-top: 4px; line-height: 1.4; }
+    .srow .spending, .srow .srefused, .srow .sbrowser, .srow .slow { display: none; }
+    .srow.pending .spending, .srow.refused .srefused, .srow.browser .sbrowser, .srow.lowq .slow { display: block; }
+    .srow.pending button.spending { display: inline-block; }
+    .srow.refused .srefused { color: var(--human); opacity: .9; }
+    .srow.off { opacity: .45; }
+    .sctl { display: flex; align-items: center; justify-content: flex-end; gap: 10px; }
+    .sctl i { font-style: normal; }
+    .sctl input[type=range] { -webkit-appearance: none; appearance: none; width: 250px; height: 4px; cursor: pointer; outline: none;
+      background: linear-gradient(var(--human), var(--human)) 0 / var(--fill, 50%) 100% no-repeat, rgba(236,231,219,.18); }
+    .sctl input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 22px; border-radius: 3px;
+      background: var(--paper); box-shadow: 0 3px 0 var(--human); }
+    .snum { min-width: 3ch; text-align: right; font-size: 15px; font-variant-numeric: tabular-nums; }
+    .sarrow { all: unset; cursor: pointer; width: 26px; text-align: center; font-size: 22px; line-height: 1; opacity: .6; }
+    .sarrow:hover { opacity: 1; color: var(--human); }
+    .sval { min-width: 160px; text-align: center; font-size: 14px; letter-spacing: 3px; }
+    .sval i { display: none; } .sval i.on { display: inline; }
+    .stog { display: flex; outline: 1px solid var(--rule); }
+    .stog i { cursor: pointer; padding: 6px 18px; font-size: 12px; letter-spacing: 3px; opacity: .5; }
+    .stog i:hover { opacity: .85; }
+    .stog i.on { opacity: 1; background: var(--paper); color: var(--ink); }
+    .sbtn { all: unset; cursor: pointer; padding: 5px 12px; margin-right: 8px; font-size: 11px; letter-spacing: 3px;
+      outline: 1px solid var(--paper); box-shadow: 0 3px 0 var(--human); display: none; }
+    .sbtn:hover { background: var(--paper); color: var(--ink); }
+    .sfoot { margin: 16px 14px 0; font-size: 11px; letter-spacing: 2px; opacity: .5; }
+    .sgroup { margin: 22px 14px 8px; font-size: 11px; letter-spacing: 5px; color: var(--machine); opacity: .85; }
+    .sbinds { display: grid; grid-template-columns: 1fr 250px 230px; gap: 7px 18px; padding: 0 14px 10px; align-items: center;
+      font-size: 12.5px; letter-spacing: 2px; }
+    .sbinds > div:nth-child(3n+2), .sbinds > div:nth-child(3n) { font-size: 11px; letter-spacing: 1px; opacity: .9; }
+    .sbinds kbd { font-size: 12px; line-height: 1.5; }
+    .sbh { font-size: 10px !important; letter-spacing: 3px !important; opacity: .5 !important; padding-bottom: 2px; }
+    .spfoot { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 28px 16px;
+      border-top: 1px solid var(--rule); font-size: 11px; letter-spacing: 2px; }
+    .spfoot > div { opacity: .7; }
+    .spfoot kbd { font-size: 11px; }
+    #settingsback { all: unset; cursor: pointer; padding: 9px 34px; font-size: 13px; letter-spacing: 5px; border: 1px solid var(--paper);
+      box-shadow: 0 3px 0 var(--human); }
+    #settingsback:hover, #settingsback.sfocus { background: var(--paper); color: var(--ink); outline: 2px solid var(--human); outline-offset: 4px; }
+    /* the settings screen's GAMEPLAY: subtitles off (kept in place, so his mutter still sits above the line), and their size */
+    body.nosubs #subtitle, body.nosubs #mutter { visibility: hidden !important; }
+    body.subs-small #subtitle { font-size: 15px; } body.subs-small #mutter { font-size: 13.5px; }
+    body.subs-large #subtitle { font-size: 23px; width: min(900px, 92vw); } body.subs-large #mutter { font-size: 20px; width: min(800px, 88vw); }
+    body.nolines #scanlines { display: none; }
+    /* keyboard or controller: whichever was used last decides which words show */
+    body:not(.pad) .padonly, body.pad .keysonly { display: none !important; }
+    body.pad .slot::before { content: '△'; }
+    /* the controller's highlight on a menu: an amber frame, only while the controller is in use */
+    body.pad .padfocus { outline: 2px solid var(--human); outline-offset: 4px; opacity: 1 !important; }
+    body.pad .overlay button.padfocus:not(.charcard) { background: var(--paper); color: var(--ink); }
+    body.pad #invList button.padfocus { background: var(--paper); color: var(--ink); }
+    body.pad, body.pad * { cursor: none; }
   </style>
-  <script type="module" crossorigin src="./assets/main-BCLuGHyk.js"></script>
+  <script type="module" crossorigin src="./assets/main-BHZVdsnD.js"></script>
 </head>
 <body>
   <div id="app"><canvas id="c"></canvas></div>
-  <div id="vignette"></div>
+  <div id="pageload"><h1>PULL THE PLUG</h1><div class="loadword">LOADING <span class="loadpct"></span></div><div class="loadtrack"><div></div></div></div>
+  <div id="loadline"><div class="loadword">LOADING <span class="loadpct"></span></div><div class="loadtrack"><div></div></div></div>
+  <!-- the dark corners are drawn with the picture now: src/post.ts, from each level's look sheet -->
   <div id="scanlines"></div>
   <div id="damage"></div>
   <div id="flash"></div>
   <div id="wash"></div>
+  <canvas id="xfade"></canvas>
+  <svg id="lens" viewBox="0 0 1600 900" preserveAspectRatio="none">
+    <defs>
+      <mask id="lensmask"><rect width="1600" height="900" fill="white" /><rect id="lensl" fill="black" /><rect id="lensr" fill="black" /></mask>
+      <radialGradient id="lenswarm" cx="0.7" cy="0.3" r="0.8"><stop offset="0" stop-color="#ffd9a8" stop-opacity="0.5" /><stop offset="1" stop-color="#ffd9a8" stop-opacity="0" /></radialGradient>
+    </defs>
+    <rect id="lenswarmrect" width="1600" height="900" fill="url(#lenswarm)" opacity="0" />
+    <rect width="1600" height="900" fill="#040607" mask="url(#lensmask)" />
+    <rect id="lensrl" fill="none" stroke="#1d2428" stroke-width="10" />
+    <rect id="lensrr" fill="none" stroke="#1d2428" stroke-width="10" />
+  </svg>
   <div id="credits"><div class="roll">
     <h2>PULL THE PLUG</h2>
     <div class="small">a parable in six facilities</div>
@@ -139,6 +344,7 @@
   <div class="hud" id="crosshair">+</div>
   <div class="hud" id="objective"></div>
   <div class="hud" id="falls">FALLS: 0</div>
+  <div class="hud" id="rigline"></div>
   <div class="hud" id="mutehint">[M] MUTE &nbsp;&middot;&nbsp; [V] VOICE</div>
   <div class="hud" id="healthwrap">
     <div class="barlabel">INTEGRITY</div>
@@ -148,48 +354,62 @@
     <div class="slot" id="slot-crowbar" data-key="1">CROWBAR</div>
     <div class="slot" id="slot-fists" data-key="2">FISTS</div>
   </div>
+  <div class="hud slot" id="slot-stick"><i></i>USB STICK</div>
   <div class="hud" id="bosswrap">
     <div class="barlabel">DEFENSE GRID &mdash; INTEGRITY</div>
     <div class="bar"><div id="bosshp"></div></div>
   </div>
   <div class="hud" id="subtitle"><span id="subtext"></span></div>
+  <div class="hud" id="mutter"></div>
   <div class="hud" id="hint"></div>
   <div id="teach"><div class="card"><div class="title"></div><div class="keys"></div><div class="line"></div><div class="go"></div></div></div>
-  <div class="hud" id="paper" style="display:none; left:50%; top:30%; transform:translateX(-50%); width:min(420px,80vw); padding:18px 20px; background:#d8d6cc; color:#20242a; font:13px/1.6 Consolas,monospace; border:1px solid #6a6e72;"><b style="display:block; margin-bottom:8px; letter-spacing:1px;"></b><p style="margin:0; white-space:pre-wrap;"></p></div>
+  <div class="hud" id="paper"><b></b><p></p></div>
+  <div class="hud" id="screen"><div class="bezel"><div class="glass"><div class="head"></div><pre></pre><span class="cur"></span><div class="foot"><span class="keysonly">E OR ESC: STEP BACK</span><span class="padonly">○: STEP BACK</span></div></div></div></div>
+  <div class="hud" id="crash"><b></b><p></p></div>
 
-  <div class="hud" id="inventory" style="display:none; pointer-events:auto; left:32px; top:80px; width:min(360px,40vw); max-height:70vh; overflow:auto; padding:16px 18px; background:rgba(8,12,16,0.92); color:#cfe6ee; font:12px/1.6 Consolas,monospace; border:1px solid #2c4a52;">
-    <b style="display:block; letter-spacing:4px; margin-bottom:4px;">INVENTORY</b>
-    <div id="invCount" style="opacity:0.75; margin-bottom:10px;"></div>
-    <div id="invList" style="display:flex; flex-direction:column; gap:6px;"></div>
-    <div style="opacity:0.5; margin-top:12px;">CLICK ONE TO READ IT. TAB: CLOSE</div>
+  <div class="hud panel" id="inventory">
+    <b>INVENTORY</b>
+    <div id="invCount" class="dim" style="margin-bottom:10px;"></div>
+    <div id="invList"></div>
+    <div class="dim keysonly" style="margin-top:12px;">CLICK ONE TO READ IT. TAB: CLOSE</div>
+    <div class="dim padonly" style="margin-top:12px;">✕: READ IT. ○: CLOSE</div>
   </div>
-  <style>#invList button { all: unset; cursor: pointer; padding: 6px 8px; border: 1px solid #2c4a52; color: #e6f4f8; } #invList button:hover { background: #16323a; }</style>
-  <div class="hud" id="report" style="display:none; pointer-events:auto; left:50%; top:12%; transform:translateX(-50%); width:min(520px,90vw); padding:16px 18px; background:rgba(8,12,16,0.95); color:#cfe6ee; font:12px/1.6 Consolas,monospace; border:1px solid #2c4a52;">
-    <b style="display:block; letter-spacing:4px; margin-bottom:6px;">REPORT A PROBLEM</b>
-    <div style="opacity:0.75; margin-bottom:8px;">Write what happened. Then copy the text, save the picture, and send both to the game's maker.</div>
-    <textarea id="reportNote" rows="4" style="width:100%; box-sizing:border-box; background:#0e161c; color:#e6f4f8; border:1px solid #2c4a52; font:12px Consolas,monospace; padding:6px;"></textarea>
-    <div id="reportWhere" style="opacity:0.6; margin:8px 0; white-space:pre-wrap;"></div>
-    <div id="reportButtons" style="display:flex; gap:8px; flex-wrap:wrap;">
+  <div class="hud panel" id="report">
+    <b>REPORT A PROBLEM</b>
+    <div class="dim" style="margin-bottom:8px;">Write what happened. Drag on the view to turn the camera and use the wheel to zoom, to frame the picture. Then copy the text, save the picture, and send both to the game's maker.</div>
+    <textarea id="reportNote" rows="4"></textarea>
+    <div id="reportWhere" class="dim" style="margin:8px 0; white-space:pre-wrap;"></div>
+    <div id="reportButtons">
       <button id="reportCopy">COPY TEXT</button>
       <button id="reportSave">SAVE PICTURE</button>
       <button id="reportClose">CLOSE (F3)</button>
     </div>
-    <div id="reportDone" style="color:#26ffa0; margin-top:6px;"></div>
+    <div id="reportDone"></div>
   </div>
-  <style>#reportButtons button { all: unset; cursor: pointer; padding: 6px 10px; border: 1px solid #2c4a52; color: #e6f4f8; } #reportButtons button:hover { background: #16323a; }</style>
   <div class="overlay" id="menu" style="display:flex">
     <h1>PULL THE PLUG</h1>
-    <div class="mission" id="missionchip">MISSION 1 &mdash; THE CRADLE</div>
+    <div class="mission" id="missionchip">MISSION 1 &mdash; THE DATACENTER</div>
     <div class="sub" id="menustory"></div>
     <div id="charselect">
       <button class="charcard" id="char-man" type="button"><img alt="" /><span>MAN</span></button>
       <button class="charcard" id="char-woman" type="button"><img alt="" /><span>WOMAN</span></button>
     </div>
-    <button id="startbtn">ENTER THE CRADLE</button>
-    <div class="controls">WASD &mdash; move &nbsp;&middot;&nbsp; SHIFT &mdash; run &nbsp;&middot;&nbsp; MOUSE &mdash; look &nbsp;&middot;&nbsp; CLICK &mdash; attack &nbsp;&middot;&nbsp; 1 / 2 &mdash; crowbar / fists &nbsp;&middot;&nbsp; SPACE &mdash; jump (&times;2) &nbsp;&middot;&nbsp; E &mdash; interact<br/>
-      M &mdash; mute &nbsp;&middot;&nbsp; V &mdash; voice on/off &nbsp;&middot;&nbsp; B &mdash; piano track</div>
-    <div id="quality" style="pointer-events:auto; font-size:12px; letter-spacing:2px; margin-bottom:6px;">GRAPHICS&nbsp; <a data-q="low" style="cursor:pointer">LOW</a> &nbsp;<a data-q="medium" style="cursor:pointer">MEDIUM</a> &nbsp;<a data-q="high" style="cursor:pointer">HIGH</a></div>
-    <a id="missionlink" style="pointer-events:auto; cursor:pointer; font-size:12px; letter-spacing:2px; opacity:.55; text-decoration:underline;"></a>
+    <button id="startbtn">ENTER THE DATACENTER</button>
+    <div id="enterkey"><span class="keysonly">OR PRESS ENTER</span><span class="padonly">OR PRESS ✕</span></div>
+    <div class="controls keysonly">WASD &mdash; move &nbsp;&middot;&nbsp; SHIFT &mdash; run &nbsp;&middot;&nbsp; MOUSE &mdash; look &nbsp;&middot;&nbsp; CLICK &mdash; attack &nbsp;&middot;&nbsp; 1 / 2 &mdash; crowbar / fists &nbsp;&middot;&nbsp; SPACE &mdash; jump (&times;2) &nbsp;&middot;&nbsp; E &mdash; interact<br/>
+      F &mdash; hook &nbsp;&middot;&nbsp; Z or WHEEL &mdash; camera distance &nbsp;&middot;&nbsp; M &mdash; mute &nbsp;&middot;&nbsp; V &mdash; voice on/off &nbsp;&middot;&nbsp; B &mdash; piano track</div>
+    <div class="controls padonly">L STICK &mdash; move &nbsp;&middot;&nbsp; R2 &mdash; run &nbsp;&middot;&nbsp; R STICK &mdash; look &nbsp;&middot;&nbsp; ▢ &mdash; attack &nbsp;&middot;&nbsp; △ &mdash; crowbar / fists &nbsp;&middot;&nbsp; ✕ &mdash; jump (&times;2) &nbsp;&middot;&nbsp; ○ &mdash; interact<br/>
+      L1 &mdash; hook &nbsp;&middot;&nbsp; R1 &mdash; camera distance &nbsp;&middot;&nbsp; OPTIONS &mdash; pause &nbsp;&middot;&nbsp; TOUCHPAD &mdash; inventory</div>
+    <button id="menusettings" class="minor" type="button">SETTINGS</button>
+    <a id="missionlink"></a>
+  </div>
+
+  <div id="arrival">
+    <div class="pic"></div>
+    <div class="shade"></div>
+    <div class="grain"></div>
+    <div class="words"><div class="place"></div><div class="lines"></div></div>
+    <button class="go" id="arrivalgo" type="button"><span class="keysonly">ENTER &#9656;</span><span class="padonly">&#10005; &#9656;</span></button>
   </div>
 
   <div class="overlay" id="dead">
@@ -198,8 +418,9 @@
     <button id="respawnbtn">RESTORE CHECKPOINT</button>
   </div>
 
+  <div id="veil"></div>
   <div class="overlay" id="victory">
-    <h1 id="victitle">THE CRADLE IS DARK</h1>
+    <h1 id="victitle">THE DATACENTER IS DARK</h1>
     <div class="sub" id="stats"></div>
     <div class="sub voice-line" id="vicquote"></div>
     <div class="sub" id="vicnext"></div>
@@ -207,8 +428,92 @@
   </div>
 
   <div class="overlay" id="paused">
-    <h1 style="font-size:32px; letter-spacing:8px;">PAUSED</h1>
-    <div class="sub">click to resume</div>
+    <h1>PAUSED</h1>
+    <div class="sub keysonly">click to resume</div>
+    <button id="resumebtn" class="padonly">RESUME</button>
+    <button id="pausesettings" class="minor" type="button">SETTINGS</button>
+    <div class="sub padonly">✕ PICK &nbsp;&middot;&nbsp; ○ OR OPTIONS: BACK TO THE GAME</div>
+  </div>
+
+  <!-- The settings screen (src/settingsPanel.ts): four tabs of rows, a label and its control. Every word is here, so the
+       Story board finds it; the script draws the sliders and arrows around the words. -->
+  <div id="settings" role="dialog" aria-label="Settings">
+    <div class="sp">
+      <div class="sphead">
+        <h2>SETTINGS</h2>
+        <nav class="sptabs">
+          <kbd class="padonly">L1</kbd><kbd class="keysonly">Q</kbd>
+          <button type="button" data-tab="audio">AUDIO</button>
+          <button type="button" data-tab="video">VIDEO</button>
+          <button type="button" data-tab="controls">CONTROLS</button>
+          <button type="button" data-tab="gameplay">GAMEPLAY</button>
+          <kbd class="padonly">R1</kbd><kbd class="keysonly">E</kbd>
+        </nav>
+      </div>
+      <div class="sprule"></div>
+
+      <div class="sppage" data-page="audio">
+        <div class="srow" data-s="master" data-kind="slider"><div class="slabel">MASTER VOLUME</div></div>
+        <div class="srow" data-s="music" data-kind="slider"><div class="slabel">MUSIC<span class="snote">THE PIANO. B CHANGES THE TRACK IN PLAY</span></div></div>
+        <div class="srow" data-s="voices" data-kind="slider"><div class="slabel">VOICES<span class="snote">THE AI, AND YOUR OWN MUTTERS</span></div></div>
+        <div class="srow" data-s="sfx" data-kind="slider"><div class="slabel">SOUND EFFECTS</div></div>
+        <div class="srow" data-s="voice" data-kind="toggle"><div class="slabel">VOICES ON<span class="snote">V IN PLAY. THEIR WORDS STILL SHOW AS SUBTITLES</span></div><div class="sctl"><i data-v="off">OFF</i><i data-v="on">ON</i></div></div>
+        <div class="srow" data-s="muted" data-kind="toggle"><div class="slabel">MUTE ALL<span class="snote">M IN PLAY</span></div><div class="sctl"><i data-v="off">OFF</i><i data-v="on">ON</i></div></div>
+        <div class="sfoot">ONLY THE GAME'S OWN SOUND. YOUR COMPUTER'S VOLUME IS NEVER TOUCHED.</div>
+      </div>
+
+      <div class="sppage" data-page="video">
+        <div class="srow" data-s="quality" data-kind="choice"><div class="slabel">GRAPHICS QUALITY<span class="snote">CHANGES WHEN THE GAME RELOADS</span><span class="snote spending">RELOAD TO USE IT (✕ OR ENTER ON THIS ROW). A LEVEL IN PLAY STARTS AGAIN FROM ITS BEGINNING</span></div><div class="sctl"><button class="sbtn spending" type="button" data-reload>RELOAD NOW</button><i data-v="low">LOW</i><i data-v="medium">MEDIUM</i><i data-v="high">HIGH</i></div></div>
+        <div class="srow" data-s="fps" data-kind="choice"><div class="slabel">FRAME RATE<span class="snote">FRAMES A SECOND AT MOST</span></div><div class="sctl"><i data-v="30">30</i><i data-v="60">60</i><i data-v="120">120</i><i data-v="0">UNCAPPED</i></div></div>
+        <div class="srow" data-s="vsync" data-kind="toggle"><div class="slabel">VSYNC<span class="snote">ON: EACH FRAME WAITS FOR THE SCREEN, SO THE PICTURE NEVER TEARS</span><span class="snote spending">RESTART THE GAME TO USE IT (✕ OR ENTER ON THIS ROW). A LEVEL IN PLAY STARTS AGAIN FROM ITS BEGINNING</span><span class="snote sbrowser">ONLY IN THE DESKTOP APP. A BROWSER ALWAYS WAITS FOR THE SCREEN</span></div><div class="sctl"><button class="sbtn spending" type="button" data-reload>RESTART NOW</button><i data-v="off">OFF</i><i data-v="on">ON</i></div></div>
+        <div class="srow" data-s="fullscreen" data-kind="toggle"><div class="slabel">FULL SCREEN<span class="snote sbrowser">IN A BROWSER IT IS ASKED FOR EACH TIME, AND ESC ALSO LEAVES IT</span><span class="snote srefused">THE BROWSER SAID NO. CLICK THIS ROW, OR PRESS F11</span></div><div class="sctl"><i data-v="off">OFF</i><i data-v="on">ON</i></div></div>
+        <div class="srow" data-s="brightness" data-kind="slider"><div class="slabel">BRIGHTNESS<span class="snote">50 IS THE PICTURE AS MADE</span></div></div>
+        <div class="srow" data-s="fov" data-kind="slider" data-min="60" data-max="95"><div class="slabel">FIELD OF VIEW<span class="snote">DEGREES. 70 IS THE PICTURE AS MADE</span></div></div>
+        <div class="srow" data-s="grain" data-kind="toggle"><div class="slabel">FILM GRAIN<span class="snote slow">NEVER ON LOW GRAPHICS</span></div><div class="sctl"><i data-v="off">OFF</i><i data-v="on">ON</i></div></div>
+        <div class="srow" data-s="scanlines" data-kind="toggle"><div class="slabel">SCREEN LINES<span class="snote">THE FAINT LINES OVER THE PICTURE</span></div><div class="sctl"><i data-v="off">OFF</i><i data-v="on">ON</i></div></div>
+      </div>
+
+      <div class="sppage" data-page="controls">
+        <div class="srow" data-s="mouse" data-kind="slider"><div class="slabel">MOUSE SENSITIVITY</div></div>
+        <div class="srow" data-s="invertMouseY" data-kind="toggle"><div class="slabel">INVERT Y: MOUSE</div><div class="sctl"><i data-v="off">OFF</i><i data-v="on">ON</i></div></div>
+        <div class="srow" data-s="look" data-kind="slider"><div class="slabel">CONTROLLER LOOK SPEED</div></div>
+        <div class="srow" data-s="invertY" data-kind="toggle"><div class="slabel">INVERT Y: CONTROLLER</div><div class="sctl"><i data-v="off">OFF</i><i data-v="on">ON</i></div></div>
+        <div class="srow" data-s="rumble" data-kind="toggle"><div class="slabel">CONTROLLER RUMBLE</div><div class="sctl"><i data-v="off">OFF</i><i data-v="on">ON</i></div></div>
+        <div class="srow" data-s="camdist" data-kind="choice"><div class="slabel">CAMERA DISTANCE<span class="snote">Z, R1 OR THE MOUSE WHEEL CHANGE IT IN PLAY</span></div><div class="sctl"><i data-v="0">NEAR</i><i data-v="1">MIDDLE</i><i data-v="2">FAR</i></div></div>
+        <div class="sgroup">KEYS AND BUTTONS</div>
+        <div class="sbinds">
+          <div class="sbh"></div><div class="sbh">KEYBOARD AND MOUSE</div><div class="sbh">CONTROLLER</div>
+          <div>MOVE</div><div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></div><div><kbd>L STICK</kbd></div>
+          <div>LOOK</div><div><kbd>MOUSE</kbd></div><div><kbd>R STICK</kbd></div>
+          <div>RUN (HOLD)</div><div><kbd>SHIFT</kbd></div><div><kbd>R2</kbd> or click <kbd>L3</kbd></div>
+          <div>JUMP, TWICE TO JUMP AGAIN</div><div><kbd>SPACE</kbd></div><div><kbd>✕</kbd></div>
+          <div>USE, PICK UP, PULL</div><div><kbd>E</kbd></div><div><kbd>○</kbd></div>
+          <div>SWING</div><div><kbd>CLICK</kbd></div><div><kbd>▢</kbd></div>
+          <div>CROWBAR OR FISTS</div><div><kbd>1</kbd><kbd>2</kbd></div><div><kbd>△</kbd></div>
+          <div>THROW THE HOOK</div><div><kbd>F</kbd></div><div><kbd>L1</kbd></div>
+          <div>CAMERA NEAR, MIDDLE, FAR</div><div><kbd>Z</kbd> or <kbd>WHEEL</kbd></div><div><kbd>R1</kbd></div>
+          <div>INVENTORY</div><div><kbd>TAB</kbd></div><div><kbd>TOUCHPAD</kbd></div>
+          <div>PAUSE</div><div><kbd>ESC</kbd></div><div><kbd>OPTIONS</kbd></div>
+          <div>MUTE</div><div><kbd>M</kbd></div><div></div>
+          <div>VOICES ON OR OFF</div><div><kbd>V</kbd></div><div></div>
+          <div>NEXT PIANO TRACK</div><div><kbd>B</kbd></div><div></div>
+        </div>
+      </div>
+
+      <div class="sppage" data-page="gameplay">
+        <div class="srow" data-s="difficulty" data-kind="choice"><div class="slabel">DIFFICULTY<span class="snote">HOW QUICK AND HARD THE MACHINES ARE. AT ONCE</span></div><div class="sctl"><i data-v="easy">EASY</i><i data-v="medium">MEDIUM</i><i data-v="hard">HARD</i></div></div>
+        <div class="srow" data-s="subtitles" data-kind="toggle"><div class="slabel">SUBTITLES<span class="snote">THE WORDS OF THE AI, AND YOUR OWN</span></div><div class="sctl"><i data-v="off">OFF</i><i data-v="on">ON</i></div></div>
+        <div class="srow" data-s="subtitleSize" data-kind="choice"><div class="slabel">SUBTITLE SIZE</div><div class="sctl"><i data-v="small">SMALL</i><i data-v="normal">NORMAL</i><i data-v="large">LARGE</i></div></div>
+        <div class="srow" data-s="tutorials" data-kind="toggle"><div class="slabel">KEY CARDS<span class="snote">THE BIG CARD THAT SHOWS A KEY THE FIRST TIME. OFF, A SMALL PROMPT SHOWS</span></div><div class="sctl"><i data-v="off">OFF</i><i data-v="on">ON</i></div></div>
+        <div class="srow" data-s="shake" data-kind="toggle"><div class="slabel">CAMERA SHAKE<span class="snote">ON HITS, HARD LANDINGS AND THE BIG MOMENTS</span></div><div class="sctl"><i data-v="off">OFF</i><i data-v="on">ON</i></div></div>
+      </div>
+
+      <div class="spfoot">
+        <div class="keysonly"><kbd>&uarr;</kbd><kbd>&darr;</kbd> CHOOSE &nbsp;&middot;&nbsp; <kbd>&larr;</kbd><kbd>&rarr;</kbd> CHANGE &nbsp;&middot;&nbsp; <kbd>Q</kbd><kbd>E</kbd> TABS &nbsp;&middot;&nbsp; <kbd>ESC</kbd> BACK</div>
+        <div class="padonly"><kbd>✕</kbd> PICK &nbsp;&middot;&nbsp; <kbd>&larr;</kbd><kbd>&rarr;</kbd> CHANGE &nbsp;&middot;&nbsp; <kbd>L1</kbd><kbd>R1</kbd> TABS &nbsp;&middot;&nbsp; <kbd>○</kbd> BACK</div>
+        <button type="button" id="settingsback">BACK</button>
+      </div>
+    </div>
   </div>
 
 </body>

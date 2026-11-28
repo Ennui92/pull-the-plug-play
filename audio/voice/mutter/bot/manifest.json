@@ -1,0 +1,10 @@
+{
+ "files": {
+  "25449bd3": "mu_m2_bot_arrive.ogg",
+  "1fd42e59": "mu_m2_bot_mop.ogg",
+  "60ed7116": "mu_m2_bot_wet.ogg",
+  "4b86ad4e": "mu_m2_bot_complaint.ogg",
+  "fc6af3c2": "mu_m2_bot_rain.ogg"
+ },
+ "voice": "bot-cleaning.wav ex 0.65 cfg 0.5 asetrate=24000*1.1,aresample=24000,highpass=f=160,aecho=0.8:0.55:6:0.3,volume=2.4,alimiter=limit=0.8:level=false"
+}
