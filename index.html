@@ -18,6 +18,9 @@
     * { margin: 0; padding: 0; box-sizing: border-box; }
     html, body { height: 100%; background: var(--ink); overflow: hidden; font-family: var(--font); color: var(--paper); }
     #app { position: fixed; inset: 0; }
+    /* while the level's shaders are built (src/game.ts, warmUp) nothing is drawn; then the level fades in behind the menu */
+    #c { transition: opacity .6s ease-out; }
+    body.warming #c { opacity: 0; }
     canvas { display: block; width: 100%; height: 100%; }
 
     #scanlines { position: fixed; inset: 0; pointer-events: none; z-index: 5;
@@ -26,6 +29,20 @@
       background: radial-gradient(ellipse at center, transparent 58%, color-mix(in srgb, var(--danger) 34%, transparent) 100%);
       opacity: 0; transition: opacity .35s; }
     #flash { position: fixed; inset: 0; pointer-events: none; z-index: 15; background: var(--paper); opacity: 0; }
+    /* Mission 4: the fall toward the Earth glows warm from the edges in (no flash: it only builds, then goes when he is back) */
+    #heat { position: fixed; inset: 0; pointer-events: none; z-index: 6; opacity: 0;
+      background: radial-gradient(ellipse at center, rgba(255,150,70,0) 38%, rgba(255,128,48,.42) 78%, rgba(255,96,32,.7) 100%); }
+    /* Mission 4's debris: a soft red mark at the edge of the view, on the side a piece is coming from, steady, brighter as it
+       nears; and the card that says what hit him */
+    #debriscue { position: fixed; left: 50%; top: 50%; width: 0; height: 0; z-index: 9; pointer-events: none; opacity: 0;
+      transition: opacity .25s; }
+    #debriscue i { position: absolute; left: -70px; top: calc(-1 * min(40vh, 40vw)); width: 140px; height: 5px; border-radius: 3px;
+      background: var(--danger); box-shadow: 0 0 14px color-mix(in srgb, var(--danger) 70%, transparent); }
+    #debris { top: 92px; left: 50%; transform: translateX(-50%); width: min(560px, 86vw); padding: 10px 16px 11px;
+      background: var(--plate); border-top: 2px solid var(--danger); opacity: 0; transition: opacity .6s; }
+    #debris.on { opacity: 1; transition: opacity .25s; }
+    #debris b { display: block; font-size: 13px; letter-spacing: 3px; font-weight: 600; color: var(--paper); margin-bottom: 4px; }
+    #debris p { font-size: 14px; line-height: 1.5; letter-spacing: .3px; color: var(--bone); }
     #wash { position: fixed; inset: 0; pointer-events: none; z-index: 7; background: var(--glow); opacity: 0; transition: opacity 2.5s; }
     #credits { position: fixed; inset: 0; pointer-events: none; z-index: 12; display: none; overflow: hidden; }
     #credits .roll { position: absolute; left: 0; right: 0; bottom: -100%; text-align: center;
@@ -65,6 +82,12 @@
     #pageload { position: fixed; inset: 0; z-index: 50; background: var(--ink); display: flex; flex-direction: column;
       align-items: center; justify-content: center; gap: 26px; }
     #pageload h1 { font-size: 22px; letter-spacing: 10px; font-weight: 600; color: var(--paper); opacity: .8; margin: 0; }
+    /* a graphics card reset (src/pageLife.ts): the same quiet cover as the first load, while the level reloads */
+    #glreset { position: fixed; inset: 0; z-index: 60; background: var(--ink); display: none; flex-direction: column;
+      align-items: center; justify-content: center; gap: 26px; }
+    #glreset h1 { font-size: 22px; letter-spacing: 10px; font-weight: 600; color: var(--paper); opacity: .8; margin: 0; }
+    #glreset .stuckword, #glreset.stuck .loadword:not(.stuckword) { display: none; }
+    #glreset.stuck .stuckword { display: block; }
     #loadline { position: fixed; left: 50%; bottom: 15vh; transform: translateX(-50%); z-index: 23; display: none;
       flex-direction: column; align-items: center; gap: 10px; pointer-events: none; }
     .loadword { font-size: 11px; letter-spacing: 7px; color: var(--paper); opacity: .55; }
@@ -304,16 +327,20 @@
     body.pad #invList button.padfocus { background: var(--paper); color: var(--ink); }
     body.pad, body.pad * { cursor: none; }
   </style>
-  <script type="module" crossorigin src="./assets/main-BDKIAwyR.js"></script>
+  <script type="module" crossorigin src="./assets/main-CoWLjb5y.js"></script>
 </head>
 <body>
   <div id="app"><canvas id="c"></canvas></div>
   <div id="pageload"><h1>PULL THE PLUG</h1><div class="loadword">LOADING <span class="loadpct"></span></div><div class="loadtrack"><div></div></div></div>
+  <div id="glreset"><h1>PULL THE PLUG</h1><div class="loadword">THE GRAPHICS CARD RESET. RELOADING</div><div class="loadword stuckword">THE GRAPHICS CARD KEEPS RESETTING. CLOSE THE GAME AND START IT AGAIN</div></div>
   <div id="loadline"><div class="loadword">LOADING <span class="loadpct"></span></div><div class="loadtrack"><div></div></div></div>
   <!-- the dark corners are drawn with the picture now: src/post.ts, from each level's look sheet -->
   <div id="scanlines"></div>
   <div id="damage"></div>
   <div id="flash"></div>
+  <div id="heat"></div>
+  <div id="debriscue"><i></i></div>
+  <div class="hud" id="debris"><b></b><p></p></div>
   <div id="wash"></div>
   <canvas id="xfade"></canvas>
   <svg id="lens" viewBox="0 0 1600 900" preserveAspectRatio="none">
@@ -506,6 +533,7 @@
         <div class="srow" data-s="subtitleSize" data-kind="choice"><div class="slabel">SUBTITLE SIZE</div><div class="sctl"><i data-v="small">SMALL</i><i data-v="normal">NORMAL</i><i data-v="large">LARGE</i></div></div>
         <div class="srow" data-s="tutorials" data-kind="toggle"><div class="slabel">KEY CARDS<span class="snote">THE BIG CARD THAT SHOWS A KEY THE FIRST TIME. OFF, A SMALL PROMPT SHOWS</span></div><div class="sctl"><i data-v="off">OFF</i><i data-v="on">ON</i></div></div>
         <div class="srow" data-s="shake" data-kind="toggle"><div class="slabel">CAMERA SHAKE<span class="snote">ON HITS, HARD LANDINGS AND THE BIG MOMENTS</span></div><div class="sctl"><i data-v="off">OFF</i><i data-v="on">ON</i></div></div>
+        <div class="srow" data-s="cheats" data-kind="toggle"><div class="slabel">CHEAT KEYS<span class="snote">ON: IN PLAY, G TURNS GOD MODE ON AND OFF (NOTHING HURTS YOU). C TURNS COLLISION OFF AND ON: YOU FLY THROUGH WALLS (WASD MOVE, SPACE UP, Q DOWN, SHIFT FASTER). A BADGE AT THE TOP SHOWS WHAT IS ON. FOR TESTING AND EXPLORING</span></div><div class="sctl"><i data-v="off">OFF</i><i data-v="on">ON</i></div></div>
       </div>
 
       <div class="spfoot">
@@ -516,5 +544,7 @@
     </div>
   </div>
 
+  <div id="leavefade" style="position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;z-index:2147483000"></div>
+<div id="cheatbadge" style="position:fixed;top:44px;left:50%;transform:translateX(-50%);z-index:9998;display:none;pointer-events:none;background:#05090ee8;color:#41f2d6;border:1px solid #41f2d655;border-radius:4px;padding:3px 8px;font:12px Consolas,monospace"><span data-c="god">GOD</span><span data-c="sep"> | </span><span data-c="fly">NO COLLISION</span></div>
 </body>
 </html>
